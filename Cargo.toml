@@ -6,14 +6,20 @@ authors = ["Hako Chest <zoneherobrine@gmail.com>"]
 rust-version = "1.85.0"
 description = "A MIDI -> keyboard mapper for the Osynic"
 keywords = ["osynic", "midi", "cli", "mapper"]
-categories = ["games","command-line-utilities"]
+categories = ["command-line-utilities","games"]
 license = "MIT"
 documentation = "https://docs.rs/osynic_midi"
-repository = "https://github.com/osynicite/osynic_midi"
+repository = "https://github.com/Osynicite/osynic_midi"
 
 [[bin]]
 name = "osynic-midi"
 path = "src/main.rs"
+required-features = ["cli"]
+
+[[example]]
+name = "cli"
+path = "examples/cli.rs"
+required-features = ["cli"]
 
 [lib]
 name = "osynic_midi"
@@ -28,11 +34,11 @@ tokio = { version = "1.52.1", features = ["sync","macros","rt-multi-thread","sig
 enigo = { version = "0.6.1"}
 midir = { version = "0.11.0" }
 
-clap = { version = "4.6.1", features = ["derive"] , optional = true}
-inquire = "0.9.4"
+clap = { version = "4.6.1", features = ["derive"], optional = true }
+inquire = { version = "0.9.4", optional = true }
 
 [features]
 default = ["lib","cli"]
 full = ["lib","cli"]
-cli = ["clap"]
+cli = ["dep:clap", "dep:inquire"]
 lib = []

@@ -65,8 +65,10 @@ pub struct Config {
 
 impl Config {
     pub fn load(path: &str) -> Result<Self, Box<dyn Error>> {
-        let config_str = std::fs::read_to_string(path)?;
-        let config: Config = serde_json::from_str(&config_str)?;
+        let config_str = std::fs::read_to_string(path)
+            .map_err(|error| format!("failed to read configuration '{path}': {error}"))?;
+        let config: Config = serde_json::from_str(&config_str)
+            .map_err(|error| format!("failed to parse configuration '{path}': {error}"))?;
         config
             .validate()
             .map_err(|message| format!("invalid configuration in '{path}': {message}"))?;

@@ -1,6 +1,7 @@
 use clap::{Parser, Subcommand};
 use inquire::Select;
 use osynic_midi::{
+    Config,
     core::MappingMode,
     create_config_interactive,
     discovery::{display_configs, display_devices},
@@ -75,9 +76,13 @@ enum Commands {
 /// Start the MIDI to keyboard mapping
 #[tokio::main]
 async fn main() {
-    let args = Cli::parse();
+    let Cli {
+        command,
+        config,
+        mode,
+    } = Cli::parse();
 
-    let result = match args.command {
+    let result = match command {
         Some(Commands::ListDevices) => display_devices(),
         Some(Commands::ListConfigs) => display_configs(),
         Some(Commands::Start { config, mode }) => start_cli_mapping(config, mode).await,
@@ -91,6 +96,7 @@ async fn main() {
             }
         }
         Some(Commands::LoadLocal { config, mode }) => load_local_mapping(config, mode).await,
+        None if config.is_some() || mode.is_some() => start_cli_mapping(config, mode).await,
         None => {
             // Show main menu for configuration selection
             show_main_menu().await
@@ -103,6 +109,41 @@ async fn main() {
     }
 }
 
+fn parse_mode_arg(value: &str) -> Result<MappingMode, String> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "octaves" => Ok(MappingMode::Octaves),
+        "notes" => Ok(MappingMode::Notes),
+        _ => Err(format!(
+            "invalid mapping mode '{value}'; expected 'notes' or 'octaves'"
+        )),
+    }
+}
+
+fn mode_from_sources(
+    mode_arg: Option<&str>,
+    configured_mode: Option<MappingMode>,
+) -> Result<Option<MappingMode>, String> {
+    match mode_arg {
+        Some(value) => parse_mode_arg(value).map(Some),
+        None => Ok(configured_mode),
+    }
+}
+
+async fn run_mapping(
+    config_path: String,
+    mode_arg: Option<String>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let config = Config::load(&config_path)?;
+    let mode = match mode_from_sources(mode_arg.as_deref(), config.mapping_mode)? {
+        Some(mode) => mode,
+        None => select_mode()?,
+    };
+
+    // Device selection remains interactive; -c/-m only skip config/mode prompts.
+    let device_name = select_device()?;
+    start_mapping(config_path, device_name, mode).await
+}
+
 async fn start_cli_mapping(
     config_path: Option<String>,
     mode_arg: Option<String>,
@@ -112,31 +153,7 @@ async fn start_cli_mapping(
         Some(path) => path,
         None => select_config()?,
     };
-
-    // Determine mapping mode
-    let mode = match mode_arg {
-        Some(m) => match m.to_lowercase().as_str() {
-            "octaves" => MappingMode::Octaves,
-            "notes" => MappingMode::Notes,
-            _ => select_mode()?,
-        },
-        None => {
-            // Try to read from config, otherwise prompt
-            match osynic_midi::Config::load(&config_path) {
-                Ok(mut config) => config
-                    .mapping_mode
-                    .take()
-                    .unwrap_or_else(|| select_mode().unwrap_or(MappingMode::Notes)),
-                Err(_) => select_mode()?,
-            }
-        }
-    };
-
-    // Select MIDI input device
-    let device_name = select_device()?;
-
-    // Start MIDI mapping
-    start_mapping(config_path, device_name, mode).await
+    run_mapping(config_path, mode_arg).await
 }
 
 async fn load_local_mapping(
@@ -148,31 +165,7 @@ async fn load_local_mapping(
         Some(path) => path,
         None => select_local_config()?,
     };
-
-    // Determine mapping mode
-    let mode = match mode_arg {
-        Some(m) => match m.to_lowercase().as_str() {
-            "octaves" => MappingMode::Octaves,
-            "notes" => MappingMode::Notes,
-            _ => select_mode()?,
-        },
-        None => {
-            // Try to read from config, otherwise prompt
-            match osynic_midi::Config::load(&config_path) {
-                Ok(mut config) => config
-                    .mapping_mode
-                    .take()
-                    .unwrap_or_else(|| select_mode().unwrap_or(MappingMode::Notes)),
-                Err(_) => select_mode()?,
-            }
-        }
-    };
-
-    // Select MIDI input device
-    let device_name = select_device()?;
-
-    // Start MIDI mapping
-    start_mapping(config_path, device_name, mode).await
+    run_mapping(config_path, mode_arg).await
 }
 
 /// Show main menu for configuration selection
@@ -220,5 +213,39 @@ async fn show_main_menu() -> Result<(), Box<dyn std::error::Error>> {
             load_local_mapping(None, None).await
         }
         _ => Err("Invalid selection".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_mode_names_case_insensitively() {
+        assert_eq!(parse_mode_arg("Notes"), Ok(MappingMode::Notes));
+        assert_eq!(parse_mode_arg(" octaves "), Ok(MappingMode::Octaves));
+    }
+
+    #[test]
+    fn explicit_mode_overrides_config_mode() {
+        assert_eq!(
+            mode_from_sources(Some("notes"), Some(MappingMode::Octaves)),
+            Ok(Some(MappingMode::Notes))
+        );
+    }
+
+    #[test]
+    fn config_mode_is_used_when_cli_mode_is_absent() {
+        assert_eq!(
+            mode_from_sources(None, Some(MappingMode::Octaves)),
+            Ok(Some(MappingMode::Octaves))
+        );
+        assert_eq!(mode_from_sources(None, None), Ok(None));
+    }
+
+    #[test]
+    fn invalid_mode_is_an_error() {
+        let error = mode_from_sources(Some("bogus"), Some(MappingMode::Notes)).unwrap_err();
+        assert!(error.contains("invalid mapping mode 'bogus'"), "{error}");
     }
 }
