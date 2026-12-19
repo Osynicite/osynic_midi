@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增 GitHub Actions CI：Linux 上的 fmt、全目标全特性 Clippy `-D warnings`、全特性测试、doc tests、无默认 feature 检查，MSRV 1.85.0 测试，以及 Windows 上的 Clippy/测试。
+- 发布 workflow 支持 `workflow_dispatch` 的 `dry_run`（默认 true）：只构建并上传 Linux x86_64、Windows x86_64、macOS x86_64 的 `osynic-midi` 归档，不创建 Release；tag 推送才执行 Release job。
+
 ### Changed
 
 - `Config::load` 现在会校验力度阈值、音符范围、八度/音名与按键标签；此前可加载但运行时静默无效的配置会直接返回带字段信息的错误。
