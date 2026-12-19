@@ -6,6 +6,8 @@
 
 - 新增 GitHub Actions CI：Linux 上的 fmt、全目标全特性 Clippy `-D warnings`、全特性测试、doc tests、无默认 feature 检查，MSRV 1.85.0 测试，以及 Windows 上的 Clippy/测试。
 - 发布 workflow 支持 `workflow_dispatch` 的 `dry_run`（默认 true）：只构建并上传 Linux x86_64、Windows x86_64、macOS x86_64 的 `osynic-midi` 归档，不创建 Release；tag 推送才执行 Release job。
+- 新增中文 `AGENTS.md`、`CONTRIBUTING.md`、`RELEASING.md`、根 `CHANGELOG.md`、中文 Issue 表单与 PR 模板。
+- 新增 [配置格式](docs/configuration.md) 说明，并把 README_EN 接入 crate 文档与 `rust,no_run` doctest。
 
 ### Changed
 
@@ -14,6 +16,7 @@
 - CLI 的 `-m/--mode` 只接受 `notes` 或 `octaves`（不区分大小写）；非法值和配置文件读取失败会立即报错并以非零状态退出，不再退回模式选择提示。
 - 顶层 `-c/--config` 与 `-m/--mode` 不带子命令时也会启动已有配置流程；`-c/-m` 只跳过配置/模式提示，MIDI 设备选择仍为交互式。
 - `clap` 与 `inquire` 改为 `cli` feature 的可选依赖，二进制和旧 CLI 示例声明 `required-features = ["cli"]`；`--no-default-features` 可用于仅构建库。
+- 按 Osynic 文档规范重写中英文 README 为同序镜像，移除装饰性 HTML/emoji/TOC、无依据的性能/稳定性/维护状态声明，并纠正“`-c/-m` 完全非交互”、不受支持的键名与跨项目污染内容。
 
 ### Fixed
 
@@ -25,3 +28,4 @@
 ### Removed
 
 - 删除没有退出码断言的根目录调试脚本 `test-cli.ps1`，改由 Cargo 集成测试覆盖 CLI 行为。
+- 删除 `docs/aicg/` 生成式过程稿与 `docs/01`–`docs/07` 重复/失真指南，内容收敛到 README 与单一配置格式文档。

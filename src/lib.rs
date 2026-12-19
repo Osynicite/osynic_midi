@@ -1,3 +1,5 @@
+#![doc = include_str!("../README_EN.md")]
+
 pub mod core;
 #[cfg(feature = "cli")]
 pub mod create_config;
