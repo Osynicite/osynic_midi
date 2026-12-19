@@ -1,0 +1,73 @@
+name: Bug report
+description: 报告 MIDI 解析、按键状态、配置校验、CLI 或文档中的可复现缺陷
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请勿上传真实 MIDI 输入记录、个人配置路径、账号凭据或其他敏感信息；优先提供最小合成消息和配置片段。
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 Issue，没有找到重复报告。
+          required: true
+        - label: 我没有在报告中附带私人数据、账号令牌或其他敏感信息。
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本与提交
+      description: crate 版本或 commit SHA；从源码构建请写分支与短 SHA。
+      placeholder: "0.1.0 / commit abc1234"
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: 受影响部分
+      options:
+        - Rust API（配置、ActiveKeys、KeyboardMapper）
+        - MIDI 消息解析与按键释放
+        - CLI 参数与 feature
+        - 配置创建或本地文件加载
+        - 文档或示例
+        - CI / 构建 / 发布
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 操作系统与版本、rustc 版本、Cargo 命令；涉及 MIDI 时写设备/虚拟端口类型。
+      placeholder: "Windows 11, rustc 1.85.0, cargo test --all-features"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 最小复现
+      description: 给出可重复的步骤、合成 MIDI 字节或脱敏配置；不要把硬件专有数据作为唯一样本。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果与错误
+      description: 粘贴错误/panic 信息，并先确认其中没有个人信息或凭据。
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 可能相关的配置、模式、通道、力度或拟议修复。

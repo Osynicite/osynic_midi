@@ -1,0 +1,51 @@
+name: Feature request
+description: 建议新的映射能力、测试、开发基础设施或文档改进
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题或缺口
+      description: 现在不能做什么？可附最小复现、实际限制或代码行号。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议范围
+      description: 应改变什么，并明确不包含哪些能力（例如 MIDI 输出、图形界面或跨平台注入）。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      description: 评审如何确认完成？使用简短清单并指出离线验证方式。
+      placeholder: |
+        - [ ] 离线测试覆盖 ...
+        - [ ] CHANGELOG 已更新
+        - [ ] 未验证的硬件/平台边界已写明
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 领域
+      options:
+        - 映射模式或配置格式
+        - MIDI 解析与按键状态
+        - CLI / feature
+        - 测试 / CI / 发布
+        - 文档 / Agent 基础设施
+        - 示例
+        - 其他
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 本请求不包含凭据、真实按键记录或私人数据。
+          required: true

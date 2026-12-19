@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 项目文档与配置格式
+    url: https://github.com/Osynicite/osynic_midi/blob/master/README.md
+    about: 先核对支持范围、已发布版本说明、CLI 用法和配置字段。
+  - name: 贡献指南
+    url: https://github.com/Osynicite/osynic_midi/blob/master/CONTRIBUTING.md
+    about: 查看离线测试、质量门禁与 PR 提交要求。
