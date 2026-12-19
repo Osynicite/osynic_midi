@@ -20,7 +20,7 @@
 3. **配置在读入和创建时校验。** 阈值与音符为 `0–127`，八度键为规范写法 `"-1"`–`"9"`（`note_to_pitch` 返回 `i8`），音高仅限 `PITCH_NAMES`，键名统一走 `key_from_label`；不要绕过 `Config::validate`。
 4. **公开入口不得 panic 或吞错。** 不用下标/未检查运算处理 MIDI 或配置输入，不把锁中毒或键盘注入失败变成 `Ok(())`；库代码不为不可信输入新增 `unwrap`/`expect`。
 5. **CLI 行为要可脚本判定。** 非法 `-m`、无法读取的配置必须非零退出而不是退回交互提示；`-c/-m` 不跳过设备选择，不要在文档中把它写成完全非交互。
-6. **feature 声明要真实。** `cli` 控制 `clap`、`inquire`、二进制、交互模块和 `examples/cli.rs`；改动依赖或 feature 后同时验证默认与 `--no-default-features`。不要把 `--all-targets` 或 `--all-features` 从 CI 去掉来换取绿色。
+6. **feature 声明要真实。** `cli` 控制 `clap`、`inquire`、二进制与交互模块；`examples/lib_usage.rs` 只依赖核心库并保持硬件无关。改动依赖或 feature 后同时验证默认与 `--no-default-features`。不要把 `--all-targets` 或 `--all-features` 从 CI 去掉来换取绿色。
 7. **测试必须离线合成。** 不依赖真实 MIDI 设备、网络、当前时间或桌面按键注入；修改 bug 先写能复现的合成测试。测试夹具放 `tests/`/`CARGO_TARGET_TMPDIR`，不提交真实键盘输入或私人数据。
 8. **不要提交生成物。** `target/`、临时报告、编辑器/系统文件不进入 Git；不要为了让 Clippy 通过加全局 `allow`。
 9. **文档事实先于版式。** 以实际 API、`Cargo.toml` 与 workflow 为准；`README.md`/`README_EN.md` 同序镜像，纯 Markdown，不写无基准的性能或“全部平台已验证”声明。

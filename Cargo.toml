@@ -16,11 +16,6 @@ name = "osynic-midi"
 path = "src/main.rs"
 required-features = ["cli"]
 
-[[example]]
-name = "cli"
-path = "examples/cli.rs"
-required-features = ["cli"]
-
 [lib]
 name = "osynic_midi"
 path = "src/lib.rs"
