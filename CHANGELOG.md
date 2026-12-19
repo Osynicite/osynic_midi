@@ -6,7 +6,7 @@
 
 - 新增 GitHub Actions CI：Linux 上的 fmt、全目标全特性 Clippy `-D warnings`、全特性测试、doc tests、无默认 feature 检查，MSRV 1.85.0 测试，以及 Windows 上的 Clippy/测试。
 - 发布 workflow 支持 `workflow_dispatch` 的 `dry_run`（默认 true）：只构建并上传 Linux x86_64、Windows x86_64、macOS x86_64 的 `osynic-midi` 归档，不创建 Release；tag 推送才执行 Release job。
-- CI 与发布 workflow 使用 `actions/checkout@v7`、`actions/upload-artifact@v7`、`actions/download-artifact@v8`，移除 Node.js 20 弃用注解。
+- CI 与发布 workflow 使用 `actions/checkout@v7`、`actions/upload-artifact@v7`、`actions/download-artifact@v8`，移除 Node.js 20 弃用注解；macOS x86_64 发布构建固定使用 `macos-15-intel` runner。
 - 新增中文 `AGENTS.md`、`CONTRIBUTING.md`、`RELEASING.md`、根 `CHANGELOG.md`、中文 Issue 表单与 PR 模板。
 - 新增 [配置格式](docs/configuration.md) 说明，并把 README_EN 接入 crate 文档与 `rust,no_run` doctest。
 
