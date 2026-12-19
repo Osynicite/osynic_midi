@@ -8,7 +8,8 @@ pub mod mapper;
 
 // Re-export commonly used types
 pub use core::{
-    ActiveKeys, Config, KeyAction, KeyEvent, KeyboardMapper, MappingMode, parse_midi_message,
+    ActiveKeys, Config, KeyAction, KeyEvent, KeyboardMapper, MAX_OCTAVE, MIN_OCTAVE, MappingMode,
+    PITCH_NAMES, key_from_label, parse_midi_message,
 };
 pub use create_config::{create_config_interactive, select_local_config};
 pub use discovery::{display_configs, display_devices, list_configs, list_midi_devices};
