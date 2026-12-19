@@ -17,6 +17,7 @@
 - 顶层 `-c/--config` 与 `-m/--mode` 不带子命令时也会启动已有配置流程；`-c/-m` 只跳过配置/模式提示，MIDI 设备选择仍为交互式。
 - `clap` 与 `inquire` 改为 `cli` feature 的可选依赖，二进制和旧 CLI 示例声明 `required-features = ["cli"]`；`--no-default-features` 可用于仅构建库。
 - 按 Osynic 文档规范重写中英文 README 为同序镜像，移除装饰性 HTML/emoji/TOC、无依据的性能/稳定性/维护状态声明，并纠正“`-c/-m` 完全非交互”、不受支持的键名与跨项目污染内容。
+- `examples/lib_usage.rs` 收敛为无需 MIDI 设备的核心库示例，只演示配置读取、映射查询与 `ActiveKeys` 决策，不再初始化键盘输出。
 
 ### Fixed
 
@@ -29,3 +30,4 @@
 
 - 删除没有退出码断言的根目录调试脚本 `test-cli.ps1`，改由 Cargo 集成测试覆盖 CLI 行为。
 - 删除 `docs/aicg/` 生成式过程稿与 `docs/01`–`docs/07` 重复/失真指南，内容收敛到 README 与单一配置格式文档。
+- 删除复制整套旧实现的 `examples/ajm.rs`、`examples/cli.rs` 及对应 Cargo example 声明；CLI 由真实二进制与集成测试覆盖。
