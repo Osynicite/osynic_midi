@@ -1,4 +1,4 @@
-use crate::core::{Config, MappingMode};
+use crate::core::{Config, MAX_OCTAVE, MIN_OCTAVE, MappingMode, PITCH_NAMES, key_from_label};
 use inquire::{Select, Text};
 use std::collections::HashMap;
 use std::error::Error;
@@ -56,6 +56,7 @@ pub async fn create_config_interactive() -> Result<String, Box<dyn Error>> {
 
     // Save configuration file
     let config_json = serde_json::to_string_pretty(&config)?;
+    config.validate()?;
     fs::write(&config_filename, config_json)?;
 
     println!("\n✅ Configuration file created successfully!");
@@ -85,11 +86,19 @@ async fn create_notes_mode_config(velocity_threshold: u8) -> Result<Config, Box<
 
         match note_input.parse::<u8>() {
             Ok(note) if note <= 127 => {
-                let key = Text::new(&format!(
-                    "Enter keyboard key for MIDI note {} (e.g., A, Space, Left):",
-                    note
-                ))
-                .prompt()?;
+                let key = loop {
+                    let key = Text::new(&format!(
+                        "Enter keyboard key for MIDI note {} (e.g., A, Space, Left):",
+                        note
+                    ))
+                    .prompt()?;
+                    if key_from_label(&key).is_some() {
+                        break key;
+                    }
+                    println!(
+                        "Unsupported key. Use A-Z, one of , . / ; ' [ ] \\ - =, or Space, Left, Right, RAlt."
+                    );
+                };
 
                 note_mappings.insert(note, key);
                 println!("✓ Note {} -> {}", note, note_mappings.get(&note).unwrap());
@@ -112,26 +121,35 @@ async fn create_octaves_mode_config(velocity_threshold: u8) -> Result<Config, Bo
     println!("(Mapping by octave and pitch)\n");
 
     let mut octaves = HashMap::new();
-    let pitches = vec![
-        "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B",
-    ];
-
     loop {
-        let octave_input =
-            Text::new("Enter octave number (0-10, or 'done' to finish):").prompt()?;
+        let octave_input = Text::new(&format!(
+            "Enter octave number ({MIN_OCTAVE} to {MAX_OCTAVE}, or 'done' to finish):"
+        ))
+        .prompt()?;
 
         if octave_input.to_lowercase() == "done" || octave_input.is_empty() {
             break;
         }
 
-        match octave_input.parse::<u8>() {
-            Ok(octave) if octave <= 10 => {
+        match octave_input.parse::<i8>() {
+            Ok(octave) if (MIN_OCTAVE..=MAX_OCTAVE).contains(&octave) => {
                 println!("\n🎹 Mapping octave {}:", octave);
                 let mut octave_map = HashMap::new();
 
-                for pitch in &pitches {
-                    let key = Text::new(&format!("  {} {} -> ", octave, pitch)).prompt()?;
-                    if !key.is_empty() {
+                for pitch in PITCH_NAMES {
+                    let key = loop {
+                        let key = Text::new(&format!("  {} {} -> ", octave, pitch)).prompt()?;
+                        if key.is_empty() {
+                            break None;
+                        }
+                        if key_from_label(&key).is_some() {
+                            break Some(key);
+                        }
+                        println!(
+                            "Unsupported key. Use A-Z, one of , . / ; ' [ ] \\ - =, or Space, Left, Right, RAlt."
+                        );
+                    };
+                    if let Some(key) = key {
                         octave_map.insert(pitch.to_string(), key);
                     }
                 }
@@ -141,7 +159,7 @@ async fn create_octaves_mode_config(velocity_threshold: u8) -> Result<Config, Bo
                     println!("✓ Octave {} configured", octave);
                 }
             }
-            _ => println!("❌ Please enter a valid octave number (0-10)"),
+            _ => println!("❌ Please enter a valid octave number ({MIN_OCTAVE} to {MAX_OCTAVE})"),
         }
     }
 

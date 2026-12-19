@@ -7,6 +7,47 @@ use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::sync::{Arc, Mutex};
 
+/// Canonical pitch names used by octave-mode configurations.
+pub const PITCH_NAMES: [&str; 12] = [
+    "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B",
+];
+
+/// Lowest octave reachable by MIDI notes 0–11.
+pub const MIN_OCTAVE: i8 = -1;
+
+/// Highest octave reachable by MIDI note 127.
+pub const MAX_OCTAVE: i8 = 9;
+
+/// Parse a documented keyboard key label into the key sent through Enigo.
+///
+/// Labels are case-sensitive: `A`–`Z`, the punctuation listed in the README,
+/// `Space`, `Left`, `Right`, and `RAlt`.
+pub fn key_from_label(label: &str) -> Option<Key> {
+    match label {
+        "," => Some(Key::Unicode(',')),
+        "." => Some(Key::Unicode('.')),
+        "/" => Some(Key::Unicode('/')),
+        ";" => Some(Key::Unicode(';')),
+        "'" => Some(Key::Unicode('\'')),
+        "[" => Some(Key::Unicode('[')),
+        "]" => Some(Key::Unicode(']')),
+        "\\" => Some(Key::Unicode('\\')),
+        "-" => Some(Key::Unicode('-')),
+        "=" => Some(Key::Unicode('=')),
+        "Space" => Some(Key::Space),
+        "Left" => Some(Key::LeftArrow),
+        "Right" => Some(Key::RightArrow),
+        "RAlt" => Some(Key::Alt),
+        _ => {
+            let mut chars = label.chars();
+            match (chars.next(), chars.next()) {
+                (Some(letter), None) if letter.is_ascii_uppercase() => Some(Key::Unicode(letter)),
+                _ => None,
+            }
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum MappingMode {
@@ -26,26 +67,74 @@ impl Config {
     pub fn load(path: &str) -> Result<Self, Box<dyn Error>> {
         let config_str = std::fs::read_to_string(path)?;
         let config: Config = serde_json::from_str(&config_str)?;
+        config
+            .validate()
+            .map_err(|message| format!("invalid configuration in '{path}': {message}"))?;
         Ok(config)
     }
 
-    pub fn note_to_pitch(note: u8) -> (u8, String) {
-        let octave = note / 12 - 1;
-        let pitch = match note % 12 {
-            0 => "C",
-            1 => "C#/Db",
-            2 => "D",
-            3 => "D#/Eb",
-            4 => "E",
-            5 => "F",
-            6 => "F#/Gb",
-            7 => "G",
-            8 => "G#/Ab",
-            9 => "A",
-            10 => "A#/Bb",
-            11 => "B",
-            _ => unreachable!(),
-        };
+    /// Check ranges, octave/pitch names, and key labels without mutating the config.
+    ///
+    /// Both mapping tables are checked even when `mapping_mode` selects only one
+    /// of them, so invalid data cannot stay hidden until the user switches modes.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.velocity_threshold > 127 {
+            return Err(format!(
+                "velocity_threshold {} is outside 0..=127",
+                self.velocity_threshold
+            ));
+        }
+
+        let mut note_mappings: Vec<_> = self.note_mappings.iter().collect();
+        note_mappings.sort_by_key(|(note, _)| **note);
+        for (note, key) in note_mappings {
+            if *note > 127 {
+                return Err(format!("note_mappings key {note} is outside 0..=127"));
+            }
+            if key_from_label(key).is_none() {
+                return Err(format!(
+                    "note_mappings[{note}] uses unsupported key {key:?}"
+                ));
+            }
+        }
+
+        let mut octaves: Vec<_> = self.octaves.iter().collect();
+        octaves.sort_by_key(|(left, _)| *left);
+        for (octave, pitches) in octaves {
+            let parsed_octave = octave.parse::<i8>().ok();
+            if !parsed_octave.is_some_and(|value| (MIN_OCTAVE..=MAX_OCTAVE).contains(&value))
+                || parsed_octave.map(|value| value.to_string()).as_deref() != Some(octave.as_str())
+            {
+                return Err(format!(
+                    "octaves[{octave:?}] must be a canonical integer in {MIN_OCTAVE}..={MAX_OCTAVE}"
+                ));
+            }
+
+            let mut pitches: Vec<_> = pitches.iter().collect();
+            pitches.sort_by_key(|(left, _)| *left);
+            for (pitch, key) in pitches {
+                if !PITCH_NAMES.contains(&pitch.as_str()) {
+                    return Err(format!(
+                        "octaves[{octave:?}][{pitch:?}] is not a supported pitch name"
+                    ));
+                }
+                if key_from_label(key).is_none() {
+                    return Err(format!(
+                        "octaves[{octave:?}][{pitch:?}] uses unsupported key {key:?}"
+                    ));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Convert a MIDI note (0–127) to its standard octave and pitch name.
+    ///
+    /// Notes 0–11 belong to octave `-1`; note 60 is `C` in octave `4`.
+    pub fn note_to_pitch(note: u8) -> (i8, String) {
+        let octave = (i16::from(note) / 12 - 1) as i8;
+        let pitch = PITCH_NAMES[usize::from(note % 12)];
         (octave, pitch.to_string())
     }
 
@@ -60,49 +149,7 @@ impl Config {
             }
         };
 
-        key_str.and_then(|key_str| match key_str.as_str() {
-            "," => Some(Key::Unicode(',')),
-            "." => Some(Key::Unicode('.')),
-            "/" => Some(Key::Unicode('/')),
-            ";" => Some(Key::Unicode(';')),
-            "'" => Some(Key::Unicode('\'')),
-            "[" => Some(Key::Unicode('[')),
-            "]" => Some(Key::Unicode(']')),
-            "\\" => Some(Key::Unicode('\\')),
-            "-" => Some(Key::Unicode('-')),
-            "=" => Some(Key::Unicode('=')),
-            "Space" => Some(Key::Space),
-            "Left" => Some(Key::LeftArrow),
-            "Right" => Some(Key::RightArrow),
-            "A" => Some(Key::Unicode('A')),
-            "B" => Some(Key::Unicode('B')),
-            "C" => Some(Key::Unicode('C')),
-            "D" => Some(Key::Unicode('D')),
-            "E" => Some(Key::Unicode('E')),
-            "F" => Some(Key::Unicode('F')),
-            "G" => Some(Key::Unicode('G')),
-            "H" => Some(Key::Unicode('H')),
-            "I" => Some(Key::Unicode('I')),
-            "J" => Some(Key::Unicode('J')),
-            "K" => Some(Key::Unicode('K')),
-            "L" => Some(Key::Unicode('L')),
-            "M" => Some(Key::Unicode('M')),
-            "N" => Some(Key::Unicode('N')),
-            "O" => Some(Key::Unicode('O')),
-            "P" => Some(Key::Unicode('P')),
-            "Q" => Some(Key::Unicode('Q')),
-            "R" => Some(Key::Unicode('R')),
-            "S" => Some(Key::Unicode('S')),
-            "T" => Some(Key::Unicode('T')),
-            "U" => Some(Key::Unicode('U')),
-            "V" => Some(Key::Unicode('V')),
-            "W" => Some(Key::Unicode('W')),
-            "X" => Some(Key::Unicode('X')),
-            "Y" => Some(Key::Unicode('Y')),
-            "Z" => Some(Key::Unicode('Z')),
-            "RAlt" => Some(Key::Alt),
-            _ => None,
-        })
+        key_str.and_then(|key_str| key_from_label(&key_str))
     }
 }
 
