@@ -3,7 +3,7 @@ use enigo::{
     Enigo, Key, Keyboard,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::sync::{Arc, Mutex};
 
@@ -106,16 +106,112 @@ impl Config {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyEvent {
     NoteOn(u8, u8), // (note, velocity)
     NoteOff(u8),    // note
+}
+
+/// Decode a three-byte MIDI channel voice message into a note event.
+///
+/// Note On/Off are recognized on all 16 channels. A Note On with velocity zero
+/// is the running-status-independent equivalent of Note Off. Other message
+/// types, wrong lengths, and data bytes above 127 are ignored.
+pub fn parse_midi_message(message: &[u8]) -> Option<KeyEvent> {
+    let [status, note, velocity] = message else {
+        return None;
+    };
+    if *note > 127 || *velocity > 127 {
+        return None;
+    }
+
+    match status & 0xF0 {
+        0x90 if *velocity > 0 => Some(KeyEvent::NoteOn(*note, *velocity)),
+        0x80 | 0x90 => Some(KeyEvent::NoteOff(*note)),
+        _ => None,
+    }
+}
+
+/// A keyboard action produced by the note state machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum KeyAction {
+    Press(Key),
+    Release(Key),
+}
+
+/// Tracks notes accepted by the mapper so that key presses and releases stay balanced.
+#[derive(Debug, Default)]
+pub struct ActiveKeys {
+    notes: HashSet<u8>,
+}
+
+impl ActiveKeys {
+    /// Create an empty note state.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Update the active-note state and return the single key action to perform, if any.
+    ///
+    /// Notes below the velocity threshold are ignored completely, including their
+    /// later Note Off. Repeated Note On messages are deduplicated, and a key is
+    /// released only when no other active note uses it.
+    pub fn handle_event(
+        &mut self,
+        config: &Config,
+        mode: &MappingMode,
+        event: KeyEvent,
+    ) -> Option<KeyAction> {
+        match event {
+            KeyEvent::NoteOn(note, velocity) => {
+                if velocity < config.velocity_threshold {
+                    return None;
+                }
+                let key = config.get_key_for_note(note, mode)?;
+                if !self.notes.insert(note) {
+                    return None;
+                }
+                let still_held = self.notes.iter().any(|other| {
+                    *other != note && config.get_key_for_note(*other, mode) == Some(key)
+                });
+                (!still_held).then_some(KeyAction::Press(key))
+            }
+            KeyEvent::NoteOff(note) => {
+                if !self.notes.remove(&note) {
+                    return None;
+                }
+                let key = config.get_key_for_note(note, mode)?;
+                let still_held = self
+                    .notes
+                    .iter()
+                    .any(|other| config.get_key_for_note(*other, mode) == Some(key));
+                (!still_held).then_some(KeyAction::Release(key))
+            }
+        }
+    }
+
+    /// Forget all active notes and emit one Release for each distinct key still held.
+    pub fn release_all(&mut self, config: &Config, mode: &MappingMode) -> Vec<KeyAction> {
+        let mut released = HashSet::new();
+        let mut actions = Vec::new();
+
+        for note in self.notes.drain() {
+            if let Some(key) = config.get_key_for_note(note, mode) {
+                if released.insert(key) {
+                    actions.push(KeyAction::Release(key));
+                }
+            }
+        }
+
+        actions
+    }
 }
 
 pub struct KeyboardMapper {
     pub config: Config,
     pub enigo: Arc<Mutex<Enigo>>,
     pub mode: MappingMode,
+    active_keys: Mutex<ActiveKeys>,
 }
 
 impl KeyboardMapper {
@@ -124,25 +220,51 @@ impl KeyboardMapper {
             config,
             enigo,
             mode,
+            active_keys: Mutex::new(ActiveKeys::new()),
         }
     }
 
     pub fn handle_event(&self, event: KeyEvent) -> Result<(), Box<dyn Error>> {
-        if let Ok(mut enigo_guard) = self.enigo.lock() {
-            match event {
-                KeyEvent::NoteOn(note, velocity) => {
-                    if velocity >= self.config.velocity_threshold {
-                        if let Some(key) = self.config.get_key_for_note(note, &self.mode) {
-                            enigo_guard.key(key, Press)?;
-                        }
-                    }
-                }
-                KeyEvent::NoteOff(note) => {
-                    if let Some(key) = self.config.get_key_for_note(note, &self.mode) {
-                        enigo_guard.key(key, Release)?;
-                    }
-                }
-            }
+        let mut active_keys = self
+            .active_keys
+            .lock()
+            .map_err(|_| std::io::Error::other("active key state lock poisoned"))?;
+        let Some(action) = active_keys.handle_event(&self.config, &self.mode, event) else {
+            return Ok(());
+        };
+
+        let mut enigo_guard = self
+            .enigo
+            .lock()
+            .map_err(|_| std::io::Error::other("keyboard output lock poisoned"))?;
+        match action {
+            KeyAction::Press(key) => enigo_guard.key(key, Press)?,
+            KeyAction::Release(key) => enigo_guard.key(key, Release)?,
+        }
+        Ok(())
+    }
+
+    /// Release every key held by the mapper. Call this during orderly shutdown.
+    pub fn release_all(&self) -> Result<(), Box<dyn Error>> {
+        let actions = self
+            .active_keys
+            .lock()
+            .map_err(|_| std::io::Error::other("active key state lock poisoned"))?
+            .release_all(&self.config, &self.mode);
+
+        if actions.is_empty() {
+            return Ok(());
+        }
+
+        let mut enigo_guard = self
+            .enigo
+            .lock()
+            .map_err(|_| std::io::Error::other("keyboard output lock poisoned"))?;
+        for action in actions {
+            let KeyAction::Release(key) = action else {
+                continue;
+            };
+            enigo_guard.key(key, Release)?;
         }
         Ok(())
     }
