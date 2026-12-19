@@ -7,7 +7,9 @@ pub mod interactive;
 pub mod mapper;
 
 // Re-export commonly used types
-pub use core::{Config, KeyEvent, KeyboardMapper, MappingMode};
+pub use core::{
+    ActiveKeys, Config, KeyAction, KeyEvent, KeyboardMapper, MappingMode, parse_midi_message,
+};
 pub use create_config::{create_config_interactive, select_local_config};
 pub use discovery::{display_configs, display_devices, list_configs, list_midi_devices};
 #[cfg(feature = "cli")]

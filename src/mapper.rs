@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use tokio::sync::mpsc;
 
-use crate::core::{Config, KeyEvent, KeyboardMapper, MappingMode};
+use crate::core::{Config, KeyEvent, KeyboardMapper, MappingMode, parse_midi_message};
 
 /// Start MIDI to keyboard mapping
 pub async fn start_mapping(
@@ -23,8 +23,9 @@ pub async fn start_mapping(
     let enigo = Arc::new(Mutex::new(Enigo::new(&Settings::default())?));
     let mapper = Arc::new(KeyboardMapper::new(config, Arc::clone(&enigo), mode));
 
-    // Create channel for MIDI events
-    let (tx, mut rx) = mpsc::channel::<KeyEvent>(32);
+    // Use an unbounded queue so a busy key handler cannot drop a Note Off and
+    // leave a held key behind. The callback only enqueues and never blocks.
+    let (tx, mut rx) = mpsc::unbounded_channel::<KeyEvent>();
 
     // Connect to MIDI device by name (not index, to avoid port list ordering issues)
     let midi_in = MidiInput::new("osynic-midi")?;
@@ -41,22 +42,8 @@ pub async fn start_mapping(
         in_port,
         "osynic-midi",
         move |_stamp, message, _| {
-            if message.len() == 3 {
-                let status = message[0];
-                let note = message[1];
-                let velocity = message[2];
-
-                let event = if status == 0x90 && velocity > 0 {
-                    Some(KeyEvent::NoteOn(note, velocity))
-                } else if status == 0x80 || (status == 0x90 && velocity == 0) {
-                    Some(KeyEvent::NoteOff(note))
-                } else {
-                    None
-                };
-
-                if let Some(event) = event {
-                    let _ = tx_clone.try_send(event);
-                }
+            if let Some(event) = parse_midi_message(message) {
+                let _ = tx_clone.send(event);
             }
         },
         (),
@@ -77,10 +64,13 @@ pub async fn start_mapping(
     println!("\n✓ MIDI mapping is active!");
     println!("Press Ctrl+C to stop, or use the keyboard/MIDI device to interact.\n");
 
-    // Wait indefinitely - user needs to press Ctrl+C to exit
-    std::future::pending::<()>().await;
+    // Stop on Ctrl+C and release keys before the process exits.
+    let _ = tokio::signal::ctrl_c().await;
 
     println!("Shutting down...");
+    if let Err(error) = mapper.release_all() {
+        eprintln!("Failed to release held keys during shutdown: {error}");
+    }
     drop(tx);
     event_handler.abort();
 
