@@ -7,6 +7,8 @@
 
 - `.github/workflows/release.yml` 在 `v*` tag 推送时构建 Linux x86_64（GNU）、Windows x86_64（MSVC）和 macOS x86_64 归档，
   然后创建对应的 GitHub Release。
+- macOS x86_64 构建固定使用 GitHub 托管的 `macos-15-intel` runner。它是 GitHub 最后一个 Intel macOS runner 镜像，
+  官方公告可用至 2027-08；在此之前维护者需要评估迁移构建目标或停止发布该 macOS 产物。
 - `workflow_dispatch` 默认 `dry_run=true`：只构建并上传 artifact，不创建 tag 或 Release。
 - 发布 job 只有在 `refs/tags/v*` 上才会运行；手动在 tag 上以 `dry_run=false` 触发才可能创建 Release。在 `master` 上手动触发永远不会创建 Release。
 - workflow 不会执行 `cargo publish`，也不会写入 crates.io。crates.io 发布是单独的人工步骤，需维护者明确授权后执行。
